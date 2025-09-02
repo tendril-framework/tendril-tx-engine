@@ -15,14 +15,16 @@ from tendril.config import SYS_PING
 class TwistedEngineBase(Service, TwistedLoggerMixin):
     name = "TwistedEngineBase"
 
-    def __init__(self, *args, system_exchange_name=None,
-                 system_service_name=None, **kwargs):
+    def __init__(self, *args, ping_connection_spec=None, **kwargs):
         self._running = False
         self._ping_task = None
-        self._ping_connection_spec = MQConnectionSpec()
-        self._ping_connection_spec.routing = 'ping.'
-        self._ping_connection_spec.exchange_name = system_exchange_name or 'system.topic'
-        self._ping_connection_spec.service_name = system_service_name or  'amqp091:system'
+        self._ping_connection_spec = ping_connection_spec
+        if self._ping_connection_spec is None:
+            self._ping_connection_spec = MQConnectionSpec(
+                routing = 'ping.{}',
+                exchange_name = 'system.topic',
+                service_name = 'amqp091:system'
+            )
         self._system_amqp = None
         super(TwistedEngineBase, self).__init__(*args, **kwargs)
         self.log_init()
@@ -35,7 +37,7 @@ class TwistedEngineBase(Service, TwistedLoggerMixin):
         if self._system_amqp:
             self._system_amqp.send_message(
                 exchange=self._ping_connection_spec.exchange_name,
-                routing_key=self._ping_connection_spec.routing + self.name,
+                routing_key=self._ping_connection_spec.routing.format(self.name),
                 message=json.dumps({
                     'messageType': 'ping',
                     'componentName': self.name,
